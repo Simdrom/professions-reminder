@@ -72,13 +72,15 @@ function MM:Init()
 	bg:SetSize(20, 20)
 	bg:SetPoint("TOPLEFT", 7, -5)
 
+	-- Igual que LibDBIcon: icono cuadrado bajo el aro, sin máscara. Se publica
+	-- como button.icon para que addons de minimapa (EllesmereUI, etc.) lo
+	-- encuentren al recolocar y reestilizar los botones.
 	local icon = button:CreateTexture(nil, "ARTWORK")
-	icon:SetTexture(ns.Data.ICON)
-	icon:SetSize(20, 20)
-	icon:SetPoint("TOPLEFT", 6, -5)
-	icon:SetTexCoord(0.1, 0.9, 0.1, 0.9) -- sin el bisel cuadrado
-	-- Recorte redondo para que encaje en el aro del minimapa.
-	if icon.SetMask then icon:SetMask("Interface\\CharacterFrame\\TempPortraitAlphaMask") end
+	icon:SetTexture(ns.Data.ICON_SMALL)
+	icon:SetSize(18, 18)
+	icon:SetPoint("TOPLEFT", 7, -6)
+	icon:SetTexCoord(0.05, 0.95, 0.05, 0.95)
+	button.icon = icon
 
 	local border = button:CreateTexture(nil, "OVERLAY")
 	border:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")

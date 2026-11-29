@@ -105,8 +105,8 @@ Plus buttons to open the window and to show a test alert.
 | `UI.lua` | Main window |
 | `Minimap.lua` | Minimap button (no libraries) |
 | `Config.lua` | Options panel |
-| `Media/Icon.tga` | Addon icon (64×64) |
-| `tools/make_icon.py` | Generates the icon: `python tools/make_icon.py Media/Icon.tga` |
+| `Media/Icon.tga`, `Media/IconSmall.tga` | Addon icon: 64×64 (window, options) and 32×32 (minimap, addon list) |
+| `tools/make_icon.py` | Generates both icons: `python tools/make_icon.py` (`--preview` also writes enlarged PNGs) |
 
 ### Performance
 
@@ -222,8 +222,8 @@ Además hay botones para abrir la ventana y para mostrar una alerta de prueba.
 | `UI.lua` | Ventana principal |
 | `Minimap.lua` | Botón del minimapa (sin librerías) |
 | `Config.lua` | Panel de opciones |
-| `Media/Icon.tga` | Icono del addon (64×64) |
-| `tools/make_icon.py` | Genera el icono: `python tools/make_icon.py Media/Icon.tga` |
+| `Media/Icon.tga`, `Media/IconSmall.tga` | Icono del addon: 64×64 (ventana, opciones) y 32×32 (minimapa, lista de addons) |
+| `tools/make_icon.py` | Genera los dos iconos: `python tools/make_icon.py` (`--preview` además crea PNG ampliados) |
 
 ### Rendimiento
 

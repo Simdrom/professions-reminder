@@ -1,64 +1,101 @@
-# Genera el icono del addon: reloj de arena dorado sobre fondo azul noche con
-# luna creciente. TGA 64x64 RGBA sin comprimir (WoW lo lee directamente).
-import math, struct, sys
+# Genera los iconos del addon: reloj de arena dorado, grueso y sin detalles
+# finos, sobre fondo azul noche. Formas pensadas para leerse a 16-20 px.
+#
+#   python tools/make_icon.py            -> Media/Icon.tga (64) y Media/IconSmall.tga (32)
+#   python tools/make_icon.py --preview  -> además PNG ampliados en Media/preview_*.png
+#
+# TGA 32 bits sin comprimir, que WoW lee directamente. Cada tamaño se dibuja
+# con supermuestreo (8x8) para que el juego no tenga que reducirlo.
+import math, os, struct, sys, zlib
 
-N, SS = 64, 4  # tamaño y supermuestreo para antialias
-out = sys.argv[1]
+SS = 8
+GOLD = (1.00, 0.80, 0.22)
+GOLD_DARK = (0.55, 0.36, 0.06)
+SAND = (1.00, 0.93, 0.62)
+GLASS = (0.10, 0.16, 0.34)
+BG_IN, BG_OUT = (0.13, 0.22, 0.48), (0.03, 0.05, 0.14)
 
-def lerp(a, b, t): return a + (b - a) * t
-def mix(c1, c2, t): return tuple(lerp(a, b, t) for a, b in zip(c1, c2))
 
-def over(dst, src, a):
-    return tuple(d * (1 - a) + s * a for d, s in zip(dst, src))
+def mix(a, b, t):
+    t = max(0.0, min(1.0, t))
+    return tuple(x + (y - x) * t for x, y in zip(a, b))
 
-def sample(x, y):
-    # coordenadas normalizadas -1..1, y hacia arriba
-    u, v = (x / N) * 2 - 1, 1 - (y / N) * 2
-    r = math.hypot(u, v)
-    # Fondo: degradado radial azul noche -> violeta oscuro
-    col = mix((0.16, 0.20, 0.42), (0.04, 0.04, 0.10), min(r / 1.3, 1))
-    # Estrellas pequeñas
-    for sx, sy in ((-0.72, 0.30), (0.72, -0.30), (-0.72, -0.55), (0.72, 0.55)):
-        if math.hypot(u - sx, v - sy) < 0.045: col = (0.85, 0.88, 1.0)
 
-    # Reloj de arena: dos triángulos unidos por el cuello
-    ax = abs(u)
-    gold, dark_gold, sand = (1.0, 0.80, 0.25), (0.62, 0.42, 0.10), (0.55, 0.82, 1.0)
-    if -0.62 <= v <= 0.62:
-        half = 0.06 + 0.40 * (abs(v) / 0.62)  # ancho del vidrio
-        if ax <= half + 0.07:
-            col = dark_gold if ax > half else col  # marco del vidrio
-            if ax <= half:
-                glass = mix((0.20, 0.26, 0.45), (0.30, 0.38, 0.60), 0.5)
-                col = over(col, glass, 0.55)
-                # arena: abajo llena hasta v=-0.25, arriba un resto y el hilo
-                if v < -0.22 or (v > 0.38) or ax < 0.025:
-                    col = mix(sand, (0.95, 0.98, 1.0), max(0, 0.6 - abs(v)))
-    # Tapas superior e inferior
-    if 0.62 <= abs(v) <= 0.78 and ax <= 0.58:
-        col = mix(gold, dark_gold, (abs(v) - 0.62) / 0.16)
-    # Columnas laterales
-    if 0.50 <= ax <= 0.58 and abs(v) <= 0.62:
-        col = mix(gold, dark_gold, (ax - 0.50) / 0.08)
+def sample(u, v):
+    """u, v en -1..1 (v hacia arriba). Devuelve RGB."""
+    col = mix(BG_IN, BG_OUT, math.hypot(u, v * 0.9) / 1.35)
+    ax, av = abs(u), abs(v)
 
-    # Borde biselado del icono
-    edge = max(abs(u), abs(v))
-    if edge > 0.92: col = mix(col, (0.0, 0.0, 0.0), 0.7)
-    elif edge > 0.86: col = mix(col, gold, 0.45)
+    # Tapas: barras gruesas arriba y abajo
+    if 0.58 <= av <= 0.82 and ax <= 0.62:
+        return mix(GOLD, GOLD_DARK, (av - 0.58) / 0.24 * 0.8)
+
+    # Ampolla: ancho que crece del cuello (0.10) a los extremos (0.50)
+    if av < 0.58:
+        half = 0.10 + 0.40 * (av / 0.58) ** 0.9
+        if ax <= half:
+            # Interior: arena abajo (montón) y un poco arriba, el resto cristal
+            inner = half - 0.12
+            if ax <= inner:
+                if v < -0.12 or (v > 0.30 and ax < inner) or ax < 0.05:
+                    return SAND
+                return GLASS
+            return GOLD  # borde del cristal, grueso
+
     return col
 
-pixels = bytearray()
-for y in range(N - 1, -1, -1):  # TGA: de abajo arriba
-    for x in range(N):
-        acc = [0.0, 0.0, 0.0]
-        for i in range(SS):
-            for j in range(SS):
-                c = sample(x + (i + 0.5) / SS, y + (j + 0.5) / SS)
-                for k in range(3): acc[k] += c[k]
-        r, g, b = (min(255, int(a / (SS * SS) * 255)) for a in acc)
-        pixels += bytes((b, g, r, 255))
 
-header = struct.pack("<BBBHHBHHHHBB", 0, 0, 2, 0, 0, 0, 0, 0, N, N, 32, 8)
-with open(out, "wb") as f:
-    f.write(header + pixels)
-print("ok", out)
+def render(n):
+    rows = []
+    for y in range(n):
+        row = []
+        for x in range(n):
+            acc = [0.0, 0.0, 0.0]
+            for i in range(SS):
+                for j in range(SS):
+                    u = (x + (i + 0.5) / SS) / n * 2 - 1
+                    v = 1 - (y + (j + 0.5) / SS) / n * 2
+                    c = sample(u, v)
+                    for k in range(3):
+                        acc[k] += c[k]
+            row.append(tuple(min(255, int(a / (SS * SS) * 255 + 0.5)) for a in acc))
+        rows.append(row)
+    return rows  # de arriba abajo
+
+
+def write_tga(path, rows):
+    n = len(rows)
+    data = bytearray(struct.pack("<BBBHHBHHHHBB", 0, 0, 2, 0, 0, 0, 0, 0, n, n, 32, 8))
+    for row in reversed(rows):  # TGA: de abajo arriba
+        for r, g, b in row:
+            data += bytes((b, g, r, 255))
+    with open(path, "wb") as f:
+        f.write(data)
+
+
+def write_png(path, rows, scale):
+    n = len(rows) * scale
+    raw = bytearray()
+    for row in rows:
+        line = b"".join(bytes(px) * scale for px in row)
+        for _ in range(scale):
+            raw += b"\x00" + line
+
+    def chunk(t, c):
+        return struct.pack(">I", len(c)) + t + c + struct.pack(">I", zlib.crc32(t + c) & 0xFFFFFFFF)
+
+    with open(path, "wb") as f:
+        f.write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", n, n, 8, 2, 0, 0, 0))
+                + chunk(b"IDAT", zlib.compress(bytes(raw))) + chunk(b"IEND", b""))
+
+
+if __name__ == "__main__":
+    media = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "Media")
+    preview = "--preview" in sys.argv
+    for name, size in (("Icon", 64), ("IconSmall", 32), ("IconTiny", 20)):
+        rows = render(size)
+        if name != "IconTiny":
+            write_tga(os.path.join(media, name + ".tga"), rows)
+        if preview:
+            write_png(os.path.join(media, "preview_%s.png" % name), rows, 256 // size)
+    print("ok")

@@ -82,3 +82,5 @@ D.LONG_COOLDOWN = 3600
 
 -- Icono propio del addon (Media/Icon.tga).
 D.ICON = "Interface\\AddOns\\ProfessionsReminder\\Media\\Icon"
+-- Versión de 32 px ya reducida, para tamaños pequeños (minimapa).
+D.ICON_SMALL = "Interface\\AddOns\\ProfessionsReminder\\Media\\IconSmall"
