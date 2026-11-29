@@ -1,0 +1,14 @@
+## Interface: 16001
+## Title: Professions Reminder
+## Notes: Cooldowns largos de profesión (Tela lunar, transmutaciones, Salero...) de todos tus personajes, con avisos cuando están listos.
+## Author: Simdrom
+## Version: 0.1.0
+## IconTexture: Interface\AddOns\ProfessionsReminder\Media\Icon
+## SavedVariables: ProfessionsReminderDB
+
+Data.lua
+Core.lua
+Notify.lua
+UI.lua
+Minimap.lua
+Config.lua
