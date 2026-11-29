@@ -12,7 +12,7 @@ An addon for **WoW Forever** (Classic 1.60 client, `## Interface: 16001`) that d
 
 - **Professions:** read from the skills sheet in any client language (they're matched against the localized name of each profession's spell).
 - **Cooldowns:** read from three sources, from most to least reliable:
-  1. the profession window (`GetTradeSkillCooldown`), which also **discovers** recipes with a cooldown over 1 hour that aren't listed in `Data.lua`;
+  1. the profession window (`C_TradeSkillUI.GetRecipeCooldown` on the modern professions UI, `GetTradeSkillCooldown` on the classic one), which also **discovers** recipes with a cooldown over 1 hour that aren't listed in `Data.lua`;
   2. the item cooldown (Salt Shaker);
   3. `GetSpellCooldown` on the recipe spell. If the client doesn't return it, the known duration is counted from the moment you cast the recipe.
 - **Alts:** everything is saved account-wide (`ProfessionsReminderDB`) as absolute timestamps, so you can see what's left on every alt without logging in.
@@ -129,7 +129,7 @@ Addon para **WoW Forever** (cliente Classic 1.60, `## Interface: 16001`) que det
 
 - **Profesiones:** se leen de la hoja de habilidades, en cualquier idioma del cliente (se comparan con el nombre localizado del hechizo de cada profesión).
 - **Cooldowns:** se leen de tres fuentes, de más a menos fiable:
-  1. la ventana de la profesión (`GetTradeSkillCooldown`), que además **descubre** recetas con más de 1 h de cooldown que no estén en `Data.lua`;
+  1. la ventana de la profesión (`C_TradeSkillUI.GetRecipeCooldown` con la interfaz de profesiones moderna, `GetTradeSkillCooldown` con la clásica), que además **descubre** recetas con más de 1 h de cooldown que no estén en `Data.lua`;
   2. el cooldown del objeto (Salero);
   3. `GetSpellCooldown` del hechizo de la receta. Si el cliente no lo devuelve, la duración conocida se cuenta desde el momento en que lanzas la receta.
 - **Alters:** todo se guarda para toda la cuenta (`ProfessionsReminderDB`) en tiempo absoluto, así que ves cuánto le queda a cada alter sin conectarlo.

@@ -527,11 +527,13 @@ local function Build()
 end
 
 function UI:Toggle()
+	if not ns.DB() then return ns.Print("todavía no está listo (se inicia al entrar con el personaje)") end
 	if not frame then Build() end
 	frame:SetShown(not frame:IsShown())
 end
 
 function UI:Show()
+	if not ns.DB() then return end
 	if not frame then Build() end
 	frame:Show()
 end

@@ -129,12 +129,21 @@ function ns.ProfessionIcon(key)
 end
 
 local function ScanProfessions()
-	if not GetNumSkillLines then return end
 	local found = {}
-	for i = 1, GetNumSkillLines() do
-		local name, isHeader, _, rank, _, _, maxRank = GetSkillLineInfo(i)
-		local p = not isHeader and ProfByName(name)
-		if p then found[p.key] = { rank = rank or 0, max = maxRank or 0 } end
+	if GetProfessions and GetProfessionInfo then
+		-- API moderna: índices de las profesiones del personaje.
+		for _, idx in pairs({ GetProfessions() }) do
+			local name, _, rank, maxRank = GetProfessionInfo(idx)
+			local p = ProfByName(name)
+			if p then found[p.key] = { rank = rank or 0, max = maxRank or 0 } end
+		end
+	end
+	if not next(found) and GetNumSkillLines then
+		for i = 1, GetNumSkillLines() do
+			local name, isHeader, _, rank, _, _, maxRank = GetSkillLineInfo(i)
+			local p = not isHeader and ProfByName(name)
+			if p then found[p.key] = { rank = rank or 0, max = maxRank or 0 } end
+		end
 	end
 	-- Si la cabecera "Profesiones" está plegada no vemos nada: conservamos lo anterior.
 	if next(found) or not next(me.professions) then me.professions = found end
@@ -225,41 +234,72 @@ function ns.ScanCooldowns()
 	ns.CheckReady()
 end
 
--- Ventana de profesión: la fuente más fiable. También descubre cooldowns largos
--- que no están en Data.lua (p. ej. recetas de otras temporadas).
-local function ScanTradeSkill()
-	if not GetNumTradeSkills or not me then return end
-	local line = GetTradeSkillLine and GetTradeSkillLine()
-	local prof = ProfByName(line)
-	local groups = {}
+-- Recetas de la ventana de profesión abierta: { id, name, icon, left }.
+-- El cliente puede traer la API moderna (C_TradeSkillUI, interfaz de
+-- profesiones de retail) o la clásica (GetTradeSkillInfo); se prueban ambas.
+local function TradeSkillRecipes()
+	local list, line = {}, nil
+	local T = C_TradeSkillUI
+	if T and T.GetAllRecipeIDs then
+		-- No guardar nada al mirar la profesión de otro jugador, del gremio o de un PNJ.
+		if (T.IsTradeSkillLinked and T.IsTradeSkillLinked()) or (T.IsTradeSkillGuild and T.IsTradeSkillGuild())
+			or (T.IsNPCCrafting and T.IsNPCCrafting()) then
+			return list
+		end
+		local base = T.GetBaseProfessionInfo and T.GetBaseProfessionInfo()
+		line = base and base.professionName
+		for _, id in ipairs(T.GetAllRecipeIDs() or {}) do
+			local r = T.GetRecipeInfo(id)
+			if r and r.learned then
+				local left = T.GetRecipeCooldown and T.GetRecipeCooldown(id) or 0
+				list[#list + 1] = { id = id, name = r.name, icon = r.icon, left = left or 0 }
+			end
+		end
+		return list, line
+	end
+	if not GetNumTradeSkills then return list end
+	if IsTradeSkillLinked and IsTradeSkillLinked() then return list end
+	line = GetTradeSkillLine and GetTradeSkillLine()
 	for i = 1, GetNumTradeSkills() do
 		local name, kind = GetTradeSkillInfo(i)
 		if name and kind ~= "header" and kind ~= "subheader" then
 			local link = GetTradeSkillRecipeLink and GetTradeSkillRecipeLink(i)
 			local id = link and tonumber(link:match("enchant:(%d+)"))
-			local left = GetTradeSkillCooldown and GetTradeSkillCooldown(i) or 0
-			left = left or 0
-			local def = id and D.bySpell[id]
-			if id and not def and (left > D.LONG_COOLDOWN or db.discovered[id]) then
-				if not db.discovered[id] then
-					Print(format("nuevo cooldown largo detectado: %s (%s)", name, ns.FormatTime(left)))
-				end
-				db.discovered[id] = {
-					name = name,
-					icon = GetTradeSkillIcon and GetTradeSkillIcon(i) or SpellIcon(id),
-					profession = prof and prof.key or line,
-				}
-				def = { key = "spell:" .. id, profession = prof and prof.key or line, name = name, icon = db.discovered[id].icon }
+			if id then
+				local left = GetTradeSkillCooldown and GetTradeSkillCooldown(i) or 0
+				list[#list + 1] = { id = id, name = name, icon = GetTradeSkillIcon and GetTradeSkillIcon(i), left = left or 0 }
 			end
-			if def then
-				me.knownSpells[id] = true
-				local g = groups[def.key]
-				if not g then
-					g = { def = def, left = 0 }
-					groups[def.key] = g
-				end
-				if left > g.left then g.left = left end
+		end
+	end
+	return list, line
+end
+
+-- Ventana de profesión: la fuente más fiable. También descubre cooldowns largos
+-- que no están en Data.lua (p. ej. recetas de otras temporadas).
+local function ScanTradeSkill()
+	if not me then return end
+	local recipes, line = TradeSkillRecipes()
+	local prof = ProfByName(line)
+	local profKey = prof and prof.key or line
+	local groups = {}
+	for _, r in ipairs(recipes) do
+		local id, left = r.id, r.left
+		local def = D.bySpell[id]
+		if not def and (left > D.LONG_COOLDOWN or db.discovered[id]) then
+			if not db.discovered[id] then
+				Print(format("nuevo cooldown largo detectado: %s (%s)", r.name or "?", ns.FormatTime(left)))
 			end
+			db.discovered[id] = { name = r.name, icon = r.icon or SpellIcon(id), profession = profKey }
+			def = { key = "spell:" .. id, profession = profKey, name = r.name, icon = db.discovered[id].icon }
+		end
+		if def then
+			me.knownSpells[id] = true
+			local g = groups[def.key]
+			if not g then
+				g = { def = def, left = 0 }
+				groups[def.key] = g
+			end
+			if left > g.left then g.left = left end
 		end
 	end
 	local now = time()
@@ -271,6 +311,17 @@ local function ScanTradeSkill()
 		SetReady(e, g.left > 0 and now + g.left or 0, nil, true)
 	end
 	ns.CheckReady()
+end
+
+-- La ventana moderna lanza muchos eventos seguidos: se agrupan.
+local tradePending = false
+local function RequestTradeScan()
+	if tradePending then return end
+	tradePending = true
+	C_Timer.After(0.3, function()
+		tradePending = false
+		ScanTradeSkill()
+	end)
 end
 
 -- Al lanzar una receta rastreada: si GetSpellCooldown no da el dato en este
@@ -361,6 +412,8 @@ local function Debug()
 	Print("C_Spell.GetSpellCooldown:", tostring(C_Spell and C_Spell.GetSpellCooldown ~= nil),
 		"IsPlayerSpell:", tostring(IsPlayerSpell ~= nil),
 		"GetTradeSkillRecipeLink:", tostring(GetTradeSkillRecipeLink ~= nil),
+		"C_TradeSkillUI:", tostring(C_TradeSkillUI and C_TradeSkillUI.GetAllRecipeIDs ~= nil),
+		"GetProfessions:", tostring(GetProfessions ~= nil),
 		"C_Container.GetItemCooldown:", tostring(C_Container and C_Container.GetItemCooldown ~= nil))
 	Print("GetSpellCooldown fiable con recetas:", tostring(db.spellCooldownWorks or false))
 	for _, def in ipairs(D.COOLDOWNS) do
@@ -384,6 +437,7 @@ SLASH_PROFESSIONSREMINDER2 = "/profrem"
 SlashCmdList.PROFESSIONSREMINDER = function(msg)
 	local cmd, arg = strtrim(msg or ""):match("^(%S*)%s*(.-)$")
 	cmd = cmd:lower()
+	if not db then return Print("todavía no está listo (se inicia al entrar con el personaje)") end
 	if cmd == "" then
 		ns.UI:Toggle()
 	elseif TOGGLES[cmd] then
@@ -469,16 +523,26 @@ local function LoginSummary()
 	if #list > 0 then ns.Notify:Summary(list) end
 end
 
+-- Eventos de la ventana de profesión: los de la API clásica y los de la moderna.
+-- Cada cliente solo trae algunos, y registrar uno desconocido lanza un error.
+local TRADE_EVENTS = {
+	TRADE_SKILL_SHOW = true,
+	TRADE_SKILL_UPDATE = true, -- clásica
+	TRADE_SKILL_LIST_UPDATE = true, -- moderna
+	TRADE_SKILL_DATA_SOURCE_CHANGED = true, -- moderna
+}
+
 local f = CreateFrame("Frame")
-f:RegisterEvent("PLAYER_LOGIN")
-f:RegisterEvent("PLAYER_LOGOUT")
-f:RegisterEvent("SKILL_LINES_CHANGED")
-f:RegisterEvent("SPELL_UPDATE_COOLDOWN")
-f:RegisterEvent("BAG_UPDATE_COOLDOWN")
-f:RegisterEvent("TRADE_SKILL_SHOW")
-f:RegisterEvent("TRADE_SKILL_UPDATE")
-f:RegisterEvent("PLAYER_LEVEL_UP")
-f:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
+local function Register(event)
+	if C_EventUtils and C_EventUtils.IsEventValid and not C_EventUtils.IsEventValid(event) then return end
+	pcall(f.RegisterEvent, f, event)
+end
+for _, event in ipairs({ "PLAYER_LOGIN", "PLAYER_LOGOUT", "SKILL_LINES_CHANGED", "SPELL_UPDATE_COOLDOWN",
+	"BAG_UPDATE_COOLDOWN", "PLAYER_LEVEL_UP" }) do
+	Register(event)
+end
+for event in pairs(TRADE_EVENTS) do Register(event) end
+pcall(f.RegisterUnitEvent, f, "UNIT_SPELLCAST_SUCCEEDED", "player")
 f:SetScript("OnEvent", function(_, event, a1, _, a3)
 	if event == "PLAYER_LOGIN" then
 		Init()
@@ -503,8 +567,8 @@ f:SetScript("OnEvent", function(_, event, a1, _, a3)
 		RequestScan()
 	elseif event == "PLAYER_LEVEL_UP" then
 		me.level = a1
-	elseif event == "TRADE_SKILL_SHOW" or event == "TRADE_SKILL_UPDATE" then
-		ScanTradeSkill()
+	elseif TRADE_EVENTS[event] then
+		RequestTradeScan()
 	elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
 		OnCast(a3)
 	else
