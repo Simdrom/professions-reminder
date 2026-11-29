@@ -133,8 +133,8 @@ local function ScanProfessions()
 	if GetProfessions and GetProfessionInfo then
 		-- API moderna: índices de las profesiones del personaje.
 		for _, idx in pairs({ GetProfessions() }) do
-			local name, _, rank, maxRank = GetProfessionInfo(idx)
-			local p = ProfByName(name)
+			local name, _, rank, maxRank, _, _, skillLine = GetProfessionInfo(idx)
+			local p = D.bySkillLine[skillLine] or ProfByName(name)
 			if p then found[p.key] = { rank = rank or 0, max = maxRank or 0 } end
 		end
 	end
@@ -225,12 +225,8 @@ function ns.ScanCooldowns()
 				"spell:" .. id)
 		end
 	end
-	-- Una profesión olvidada se lleva sus cooldowns.
-	for key, e in pairs(me.cds) do
-		if e.profession and D.byProfession[e.profession] and not me.professions[e.profession] and next(me.professions) then
-			me.cds[key] = nil
-		end
-	end
+	-- No se borran cooldowns aunque la profesión no aparezca en la lista: esa
+	-- lista puede llegar incompleta según el cliente. Para olvidar: /pr borrar.
 	ns.CheckReady()
 end
 
@@ -248,6 +244,11 @@ local function TradeSkillRecipes()
 		end
 		local base = T.GetBaseProfessionInfo and T.GetBaseProfessionInfo()
 		line = base and base.professionName
+		-- Abrir la ventana confirma la profesión y su nivel.
+		local p = base and (D.bySkillLine[base.professionID] or ProfByName(line))
+		if p and base.skillLevel and base.skillLevel > 0 then
+			me.professions[p.key] = { rank = base.skillLevel, max = base.maxSkillLevel or 0 }
+		end
 		for _, id in ipairs(T.GetAllRecipeIDs() or {}) do
 			local r = T.GetRecipeInfo(id)
 			if r and r.learned then
@@ -255,7 +256,7 @@ local function TradeSkillRecipes()
 				list[#list + 1] = { id = id, name = r.name, icon = r.icon, left = left or 0 }
 			end
 		end
-		return list, line
+		return list, line, base and base.professionID
 	end
 	if not GetNumTradeSkills then return list end
 	if IsTradeSkillLinked and IsTradeSkillLinked() then return list end
@@ -278,8 +279,8 @@ end
 -- que no están en Data.lua (p. ej. recetas de otras temporadas).
 local function ScanTradeSkill()
 	if not me then return end
-	local recipes, line = TradeSkillRecipes()
-	local prof = ProfByName(line)
+	local recipes, line, skillLine = TradeSkillRecipes()
+	local prof = D.bySkillLine[skillLine] or ProfByName(line)
 	local profKey = prof and prof.key or line
 	local groups = {}
 	for _, r in ipairs(recipes) do
